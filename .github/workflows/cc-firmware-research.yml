@@ -1,0 +1,75 @@
+name: Control Center glyph firmware research
+on:
+  push:
+    branches: [research/cc-24A446]
+    paths: ['.github/workflows/cc-firmware-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cc-firmware-24A446
+  cancel-in-progress: true
+jobs:
+  inspect:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/2397fb0d-078f-4671-a0ad-d589b3cf1288/iPhone16%2C1_27.0.1_24A446_Restore.ipsw
+    steps:
+      - name: Install inspection CLI
+        run: |
+          brew install blacktop/tap/ipsw
+          ipsw version
+      - name: Extract selected module resources from public firmware
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p report extracted
+          PATTERN='^/(System/Library/ControlCenter/.*|System/Library/PrivateFrameworks/(ControlCenter[^/]*|Connectivity[^/]*|CCSupport[^/]*|SpringBoard[^/]*|SFSymbols\.framework/CoreGlyphs\.bundle)/.*)\.(car|caml|png|pdf|svg|plist)$'
+          echo 'Device: iPhone16,1 | iOS 27.0.1 | build 24A446' > report/summary.txt
+          echo "Pattern: $PATTERN" >> report/summary.txt
+          ipsw extract --remote --files --ranged --device iPhone16,1 --pattern "$PATTERN" --output extracted "$IPSW_URL" 2>&1 | tee report/extraction.log
+          status=${PIPESTATUS[0]}
+          echo "Extraction exit: $status" >> report/summary.txt
+          find extracted -type f | sort > report/inventory.txt
+          echo "Catalog count: $(find extracted -type f -name '*.car' | wc -l)" >> report/summary.txt
+          echo "CAML count: $(find extracted -type f -iname '*.caml' | wc -l)" >> report/summary.txt
+          echo "Module files: $(grep -c '/ControlCenter/' report/inventory.txt || true)" >> report/summary.txt
+          grep -Ei 'ControlCenter/|wifi|wi-fi|bluetooth|airplane|flashlight|torch|calculator|connectivity' report/inventory.txt > report/module-candidates.txt || true
+          while IFS= read -r -d '' car; do
+            echo "------ $car ------" >> report/rendition-candidates.txt
+            if ! xcrun assetutil --info "$car" > "$RUNNER_TEMP/catalog.json" 2>"$RUNNER_TEMP/parser-errors.txt"; then
+              ipsw car "$car" --metadata-only --json > "$RUNNER_TEMP/catalog.json" 2>"$RUNNER_TEMP/parser-errors.txt" || {
+                echo "Parser failed: $car" >> report/parser-warnings.txt
+                continue
+              }
+            fi
+            python3 -c 'import json,sys,re
+          rx=re.compile(r"wifi|wi-fi|bluetooth|airplane|flashlight|torch|calculator|connectivity|cellular|airdrop|hotspot|rotation.?lock|brightness|volume",re.I)
+          keys={"Name","RenditionName","AssetType","Compression","Scale","Glyph Size","Glyph Weight","PixelWidth","PixelHeight"}
+          seen=set()
+          def walk(x):
+              if isinstance(x,list):
+                  for z in x: walk(z)
+              elif isinstance(x,dict):
+                  local={k:v for k,v in x.items() if k in keys and isinstance(v,(str,int,float,bool))}
+                  if any(rx.search(str(local.get(k,""))) for k in ("Name","RenditionName")):
+                      row=json.dumps(local,ensure_ascii=False,sort_keys=True)
+                      if row not in seen:
+                          seen.add(row); print(row)
+                  for v in x.values():
+                      if isinstance(v,(dict,list)): walk(v)
+          walk(json.load(open(sys.argv[1])))' "$RUNNER_TEMP/catalog.json" >> report/rendition-candidates.txt 2>> report/parser-warnings.txt || true
+          done < <(find extracted -type f -name '*.car' -print0)
+          cat report/summary.txt
+          head -80 report/module-candidates.txt
+          if [ -f report/rendition-candidates.txt ]; then head -80 report/rendition-candidates.txt; fi
+          test "$status" -eq 0
+      - name: Upload metadata only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cc-glyphs-24A446-metadata
+          path: report/
+          if-no-files-found: warn
+          retention-days: 7
