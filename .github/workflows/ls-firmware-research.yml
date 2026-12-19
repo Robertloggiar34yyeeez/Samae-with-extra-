@@ -1,0 +1,81 @@
+name: Lock Screen firmware asset research
+on:
+  push:
+    branches: [research/ls-24A446]
+    paths: ['.github/workflows/ls-firmware-research.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ls-firmware-24A446
+  cancel-in-progress: true
+jobs:
+  inspect:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      IPSW_URL: https://updates.cdn-apple.com/2026FallFCS/2397fb0d-078f-4671-a0ad-d589b3cf1288/iPhone16%2C1_27.0.1_24A446_Restore.ipsw
+    steps:
+      - name: Install firmware inspection CLI
+        run: |
+          brew install blacktop/tap/ipsw
+          ipsw version
+          ipsw extract --help
+      - name: Inspect public firmware catalogs (read only)
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p report extracted
+          PATTERN='^/(System/Library/(PrivateFrameworks/(SpringBoard[^/]*|CoverSheet[^/]*|ControlCenter[^/]*|ControlCenterServices[^/]*|SFSymbols[^/]*|CoreGlyphs[^/]*|UIFoundation[^/]*|UIKitCore[^/]*)|Frameworks/(WidgetKit[^/]*|AppIntents[^/]*|UIKit[^/]*))/.*|System/Library/CoreServices/SpringBoard\.app/.*|Applications/(Camera|ControlCenter)\.app/.*)\.(car|png|pdf|svg)$'
+          echo 'Device: iPhone16,1 | iOS 27.0.1 | build 24A446' > report/summary.txt
+          echo "Pattern: $PATTERN" >> report/summary.txt
+          set +e
+          ipsw extract --remote --files --ranged --device iPhone16,1 --pattern "$PATTERN" --output extracted "$IPSW_URL" 2>&1 | tee report/extraction.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "Extraction exit: $status" >> report/summary.txt
+          find extracted -type f | sort > report/catalog-inventory.txt
+          if ! find extracted -type f -name '*.car' | grep -q .; then
+            echo "No catalog extracted; trying explicitly selected SystemOS image." >> report/summary.txt
+            set +e
+            ipsw extract --remote --files --ranged --ranged-dmg sys --device iPhone16,1 --pattern "$PATTERN" --output extracted "$IPSW_URL" 2>&1 | tee report/system-extraction.log
+            status=${PIPESTATUS[0]}
+            set -e
+            echo "SystemOS extraction exit: $status" >> report/summary.txt
+          fi
+          find extracted -type f | sort > report/catalog-inventory.txt
+          echo "Catalog count: $(find extracted -type f -name '*.car' | wc -l)" >> report/summary.txt
+          grep -Ei 'flashlight|torch|camera|quick.?action|lock.?screen|control.?center' report/catalog-inventory.txt > report/filename-candidates.txt || true
+          while IFS= read -r -d '' car; do
+            echo "------ $car ------" >> report/rendition-candidates.txt
+            if ! xcrun assetutil --info "$car" > "$RUNNER_TEMP/catalog.json" 2>> report/parser-errors.txt; then
+              ipsw car "$car" --metadata-only --json > "$RUNNER_TEMP/catalog.json" 2>> report/parser-errors.txt || continue
+            fi
+            python3 -c 'import json,sys,re; x=json.load(open(sys.argv[1])); rx=re.compile(r"flashlight|torch|camera|quick.?action|lock.?screen",re.I); visit=lambda:None
+          def walk(x):
+              if isinstance(x,list):
+                  for z in x: walk(z)
+              elif isinstance(x,dict):
+                  local={k:v for k,v in x.items() if isinstance(v,(str,int,float,bool))}
+                  if any(rx.search(str(v)) for k,v in local.items() if isinstance(v,str)):
+                      print(json.dumps(local,ensure_ascii=False))
+                  for v in x.values():
+                      if isinstance(v,(dict,list)): walk(v)
+          walk(x)' "$RUNNER_TEMP/catalog.json" >> report/rendition-candidates.txt 2>> report/parser-errors.txt || true
+          done < <(find extracted -type f -name '*.car' -print0)
+          cat report/summary.txt
+          if [ -f report/rendition-candidates.txt ]; then
+            head -120 report/rendition-candidates.txt
+          fi
+          if ! find extracted -type f -name '*.car' | grep -q .; then
+            echo 'No catalog available to inspect; no binding established.' >> report/summary.txt
+            exit 1
+          fi
+      - name: Upload metadata research report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ls-glyphs-24A446-metadata
+          path: report/
+          if-no-files-found: warn
+          retention-days: 7
