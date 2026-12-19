@@ -8,20 +8,12 @@ import UIKit
 private enum GlyphSlot: String, CaseIterable, Identifiable {
     case flashlight = "Lock Screen · Flashlight"
     case camera = "Lock Screen · Camera"
-    case wifi = "Control Center · Wi-Fi"
-    case bluetooth = "Control Center · Bluetooth"
-    case airplane = "Control Center · Airplane mode"
-    case ccFlashlight = "Control Center · Flashlight"
 
     var id: String { rawValue }
     var filename: String {
         switch self {
         case .flashlight: return "ls-flashlight.png"
         case .camera: return "ls-camera.png"
-        case .wifi: return "cc-wifi.png"
-        case .bluetooth: return "cc-bluetooth.png"
-        case .airplane: return "cc-airplane.png"
-        case .ccFlashlight: return "cc-flashlight.png"
         }
     }
 }
@@ -128,7 +120,7 @@ struct GlyphLabTool: View {
                 Picker("Target", selection: $slot) {
                     ForEach(GlyphSlot.allCases) { slot in Text(slot.rawValue).tag(slot) }
                 }
-                Text("Select a reference PNG copied from an authorized export, or use a sample of the same dimensions. No live system asset is accessed.")
+                Text("Choose a reference Lock Screen glyph PNG or a sample of the same dimensions. No live system asset is accessed.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Import") {
@@ -167,7 +159,7 @@ struct GlyphLabTool: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .navigationTitle("Glyph Lab")
+        .navigationTitle("Lock Screen Glyph Lab")
         .onChange(of: slot) { _, _ in
             reference = nil; replacement = nil; output = nil; message = ""
         }
