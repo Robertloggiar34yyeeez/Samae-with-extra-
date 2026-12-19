@@ -3,6 +3,7 @@ import UIKit
 import CryptoKit
 import UniformTypeIdentifiers
 import ImageIO
+import Darwin
 
 private struct CalculatorProbeResult {
     let details: String
@@ -23,6 +24,7 @@ struct GlyphLabTool: View {
     @State private var swappedIcon: UIImage?
     @State private var fieldReport = "Not run."
     @State private var fieldIcon: UIImage?
+    @State private var nativeEligibility = "Not checked."
 
     var body: some View {
         Form {
@@ -105,6 +107,11 @@ struct GlyphLabTool: View {
                 Button("Reset to supplied compass") { imported = nil; importMessage = "" }
             }
             Section("Device modification") {
+                Button("Check native write eligibility") { checkNativeEligibility() }
+                Text(nativeEligibility).font(.footnote.monospaced()).textSelection(.enabled)
+                ShareLink(item: nativeEligibility) {
+                    Label("Share native eligibility report", systemImage: "square.and.arrow.up")
+                }
                 LabeledContent("Native replacement", value: "Not available")
                 Text("This build reads the real Calculator module using normal file and UIKit APIs. It does not write system assets or claim that Control Center displays the test artwork.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -137,6 +144,35 @@ struct GlyphLabTool: View {
                 importMessage = error.localizedDescription
             }
         }
+    }
+
+    private func checkNativeEligibility() {
+        let path = Self.bundlePath + "/Assets.car"
+        var lines = ["iOS " + UIDevice.current.systemVersion, "Catalog: " + path]
+        var fs = statfs()
+        let status = path.withCString { Darwin.statfs($0, &fs) }
+        let mountError = errno
+        var readOnly = false
+        if status == 0 {
+            readOnly = (UInt64(fs.f_flags) & UInt64(MNT_RDONLY)) != 0
+            lines.append("Read-only mount: " + (readOnly ? "YES" : "NO"))
+        } else {
+            lines.append("Mount inspection unavailable: " + String(cString: strerror(mountError)))
+        }
+        let accessStatus = path.withCString { Darwin.access($0, W_OK) }
+        let accessError = errno
+        if accessStatus == 0 {
+            lines.append("Ordinary write permission query: ALLOWED")
+        } else {
+            lines.append("Ordinary write permission query: DENIED (" + String(cString: strerror(accessError)) + ")")
+        }
+        if readOnly || accessStatus != 0 || status != 0 {
+            lines.append("Native application blocked or unverified.")
+        } else {
+            lines.append("Permission query passed; actual write and system integrity are still unverified.")
+        }
+        lines.append("No writable file handle opened. No system data modified.")
+        nativeEligibility = lines.joined(separator: "\n")
     }
 
     private func fieldDigest(_ data: Data) -> String {
