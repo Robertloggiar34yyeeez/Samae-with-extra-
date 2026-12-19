@@ -25,9 +25,18 @@ jobs:
       - name: Compile device app
         run: |
           xcodebuild -project KRW2Diagnostic.xcodeproj -scheme KRW2Diagnostic -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO build
-      - name: Publish unsigned device build
+      - name: Package unsigned diagnostic IPA
+        run: |
+          set -euo pipefail
+          mkdir -p package/Payload
+          ditto build-device/Build/Products/Release-iphoneos/KRW2Diagnostic.app package/Payload/KRW2Diagnostic.app
+          test -f package/Payload/KRW2Diagnostic.app/Info.plist
+          test -x package/Payload/KRW2Diagnostic.app/KRW2Diagnostic
+          (cd package && zip -qry KRW2Diagnostic.ipa Payload)
+          unzip -t package/KRW2Diagnostic.ipa
+      - name: Upload unsigned diagnostic IPA
         uses: actions/upload-artifact@v4
         with:
-          name: KRW2Diagnostic-unsigned-app
-          path: build-device/Build/Products/Release-iphoneos/KRW2Diagnostic.app
+          name: KRW2Diagnostic-IPA
+          path: package/KRW2Diagnostic.ipa
           if-no-files-found: error
