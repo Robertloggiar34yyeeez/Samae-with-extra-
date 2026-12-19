@@ -1,8 +1,8 @@
-# Samae Glyph Lab · 0.1 experimental
+# Samae Glyph Lab · 0.1 LS experimental
 
 Intended test device: iPhone 15 Pro / iOS 27.0.1.
 
-This is an isolated source add-on, not an IPA or a working native glyph replacement.
+This branch is the Lock Screen-only artwork prototype. The build workflow packages an unsigned IPA for signing; native glyph replacement is not implemented.
 The upstream passcode theming code operates on TelephonyUI PNG artwork;
 it does not establish that Lock Screen quick-action or Control Center assets are
 PNG cache files, nor that an alternative rendering format can be written safely.
@@ -11,7 +11,7 @@ The CCBitmapWriter class is a CPBitmap adapter, not a Control Center glyph engin
 ## Test this branch
 
 1. Build the Samae scheme in Xcode on macOS and use your existing signing process.
-2. In Tools → System → Glyph Lab, select an artwork target, a reference PNG from an authorized export or a sample, and your own replacement PNG.
+2. In Tools → System → Glyph Lab, select Flashlight or Camera, a reference PNG from an authorized export or a sample, and your own replacement PNG.
 3. Render, inspect and export a test PNG. The output preserves pixel dimensions and transparency, but may not preserve source-specific encoding metadata.
 
 The test does not write, delete, restart or otherwise modify any system asset.
