@@ -19,6 +19,8 @@ struct GlyphLabTool: View {
     @State private var importMessage = ""
     @State private var exportURL: URL?
     @State private var exportMessage = ""
+    @State private var swapReport = "Not run."
+    @State private var swappedIcon: UIImage?
 
     var body: some View {
         Form {
@@ -49,6 +51,23 @@ struct GlyphLabTool: View {
                 if !exportMessage.isEmpty {
                     Text(exportMessage).font(.footnote.monospaced()).textSelection(.enabled)
                 }
+            }
+            Section("Compiled catalog test") {
+                Button("Test catalog substitution") { testCatalogSubstitution() }
+                Text(swapReport).font(.footnote.monospaced()).textSelection(.enabled)
+                if let swappedIcon {
+                    HStack {
+                        Text("Resolved from replacement catalog")
+                        Spacer()
+                        Image(uiImage: swappedIcon).renderingMode(.original).resizable()
+                            .scaledToFit().frame(width: 50, height: 96)
+                    }
+                }
+                ShareLink(item: swapReport) {
+                    Label("Share substitution report", systemImage: "square.and.arrow.up")
+                }
+                Text("Tests the compiled compass catalog in an isolated resource bundle. Does not change the native control.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Test artwork") {
                 Toggle("Monochrome", isOn: $monochrome)
@@ -98,6 +117,75 @@ struct GlyphLabTool: View {
                 importMessage = error.localizedDescription
             }
         }
+    }
+
+    private func testCatalogSubstitution() {
+        swappedIcon = nil
+        var lines = [String("iOS " + UIDevice.current.systemVersion)]
+        do {
+            let stock = URL(fileURLWithPath: Self.bundlePath, isDirectory: true).appendingPathComponent("Assets.car")
+            let original = try Data(contentsOf: stock)
+            guard !original.isEmpty, original.count <= 16 * 1024 * 1024 else {
+                swapReport = "Unexpected original catalog size."
+                return
+            }
+            guard let resources = Bundle.main.resourceURL else {
+                swapReport = "App resources unavailable."
+                return
+            }
+            let candidateURL = resources.appendingPathComponent("CalculatorCompass.bundle").appendingPathComponent("Assets.car")
+            let candidate = try Data(contentsOf: candidateURL)
+            guard !candidate.isEmpty, candidate.count <= 16 * 1024 * 1024 else {
+                swapReport = "Invalid compiled candidate size."
+                return
+            }
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("CalculatorProbe-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let baseline = try makeTestBundle(root: root, name: "Original", bytes: original)
+            let replacement = try makeTestBundle(root: root, name: "Replacement", bytes: candidate)
+            let before = UIImage(named: "AppIcon", in: baseline, compatibleWith: nil)
+            let after = UIImage(named: "AppIcon", in: replacement, compatibleWith: nil)
+            lines.append("Original app-local catalog: " + (before == nil ? "NOT RESOLVED" : "RESOLVED"))
+            lines.append("Replacement app-local catalog: " + (after == nil ? "NOT RESOLVED" : "RESOLVED"))
+            if let cg = after?.cgImage { lines.append("Replacement pixels: \(cg.width) × \(cg.height)") }
+            let originalHash = SHA256.hash(data: original).map { String(format: "%02x", $0) }.joined()
+            let candidateHash = SHA256.hash(data: candidate).map { String(format: "%02x", $0) }.joined()
+            lines.append("Original SHA-256: \(originalHash)")
+            lines.append("Candidate SHA-256: \(candidateHash)")
+            lines.append("Catalog bytes differ: " + (candidate != original ? "YES" : "NO"))
+            let check = try Data(contentsOf: stock)
+            lines.append("Stock catalog unchanged: " + (check == original ? "YES" : "NO"))
+            let originalSettings = UIImage(named: "SettingsIcon", in: baseline, compatibleWith: nil)
+            let newSettings = UIImage(named: "SettingsIcon", in: replacement, compatibleWith: nil)
+            lines.append("Original SettingsIcon: " + (originalSettings == nil ? "NOT RESOLVED" : "RESOLVED"))
+            lines.append("Candidate SettingsIcon: " + (newSettings == nil ? "NOT INCLUDED" : "RESOLVED"))
+            lines.append("Only the compiled AppIcon is included; full catalog preservation is not tested.")
+            lines.append("Native Control Center: unchanged.")
+            swappedIcon = after
+            swapReport = lines.joined(separator: "\n")
+        } catch {
+            lines.append("Test failed: \(error.localizedDescription)")
+            swapReport = lines.joined(separator: "\n")
+        }
+    }
+
+    private func makeTestBundle(root: URL, name: String, bytes: Data) throws -> Bundle {
+        let directory = root.appendingPathComponent(name + ".bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let info: [String: String] = [
+            "CFBundleIdentifier": "com.hitori.samae.calctest." + UUID().uuidString,
+            "CFBundleName": name,
+            "CFBundlePackageType": "BNDL",
+            "CFBundleVersion": "1",
+            "CFBundleInfoDictionaryVersion": "6.0"
+        ]
+        let plist = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        try plist.write(to: directory.appendingPathComponent("Info.plist"), options: .atomic)
+        try bytes.write(to: directory.appendingPathComponent("Assets.car"), options: .atomic)
+        guard let bundle = Bundle(url: directory) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return bundle
     }
 
     private func prepareCatalogExport() {
