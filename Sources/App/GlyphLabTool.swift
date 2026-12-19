@@ -149,15 +149,17 @@ struct GlyphLabTool: View {
     private func checkNativeEligibility() {
         let path = Self.bundlePath + "/Assets.car"
         var lines = ["iOS " + UIDevice.current.systemVersion, "Catalog: " + path]
-        var fs = statfs()
-        let status = path.withCString { Darwin.statfs($0, &fs) }
-        let mountError = errno
-        var readOnly = false
-        if status == 0 {
-            readOnly = (UInt64(fs.f_flags) & UInt64(MNT_RDONLY)) != 0
-            lines.append("Read-only mount: " + (readOnly ? "YES" : "NO"))
-        } else {
-            lines.append("Mount inspection unavailable: " + String(cString: strerror(mountError)))
+        var readOnly: Bool?
+        do {
+            let values = try URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeIsReadOnlyKey])
+            readOnly = values.volumeIsReadOnly
+            if let readOnly {
+                lines.append("Read-only mount: " + (readOnly ? "YES" : "NO"))
+            } else {
+                lines.append("Read-only mount: UNKNOWN")
+            }
+        } catch {
+            lines.append("Mount inspection unavailable: " + error.localizedDescription)
         }
         let accessStatus = path.withCString { Darwin.access($0, W_OK) }
         let accessError = errno
@@ -166,7 +168,7 @@ struct GlyphLabTool: View {
         } else {
             lines.append("Ordinary write permission query: DENIED (" + String(cString: strerror(accessError)) + ")")
         }
-        if readOnly || accessStatus != 0 || status != 0 {
+        if readOnly != false || accessStatus != 0 {
             lines.append("Native application blocked or unverified.")
         } else {
             lines.append("Permission query passed; actual write and system integrity are still unverified.")
