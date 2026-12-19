@@ -17,6 +17,8 @@ struct GlyphLabTool: View {
     @State private var importing = false
     @State private var monochrome = false
     @State private var importMessage = ""
+    @State private var exportURL: URL?
+    @State private var exportMessage = ""
 
     var body: some View {
         Form {
@@ -38,6 +40,15 @@ struct GlyphLabTool: View {
                     }
                 }
                 ShareLink(item: report) { Label("Share diagnostic", systemImage: "square.and.arrow.up") }
+                Button("Prepare original catalog export") { prepareCatalogExport() }
+                if let exportURL {
+                    ShareLink(item: exportURL) {
+                        Label("Share original Assets.car", systemImage: "square.and.arrow.up")
+                    }
+                }
+                if !exportMessage.isEmpty {
+                    Text(exportMessage).font(.footnote.monospaced()).textSelection(.enabled)
+                }
             }
             Section("Test artwork") {
                 Toggle("Monochrome", isOn: $monochrome)
@@ -86,6 +97,40 @@ struct GlyphLabTool: View {
             } catch {
                 importMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func prepareCatalogExport() {
+        exportURL = nil
+        exportMessage = ""
+        let original = URL(fileURLWithPath: Self.bundlePath, isDirectory: true)
+            .appendingPathComponent("Assets.car")
+        do {
+            let input = try FileHandle(forReadingFrom: original)
+            defer { try? input.close() }
+            let maximum = 16 * 1024 * 1024
+            let bytes = try input.read(upToCount: maximum + 1) ?? Data()
+            guard !bytes.isEmpty, bytes.count <= maximum else {
+                exportMessage = "Export refused: unexpected catalog size."
+                return
+            }
+            let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            let expected = "583d1615ccd5d7e7c01cbaa82ba2cd8bdedd4e42f8dd9180158fe14b1eab067a"
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("CalculatorCatalog-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let destination = directory.appendingPathComponent("CalculatorModule-Assets.car")
+            try bytes.write(to: destination, options: .atomic)
+            let copy = try Data(contentsOf: destination)
+            guard copy == bytes else {
+                exportMessage = "Export verification failed."
+                return
+            }
+            exportURL = destination
+            let match = hash == expected ? "Matches supplied 27.0.1 diagnostic." : "Different from supplied diagnostic; keep separate."
+            exportMessage = "\(bytes.count) bytes\nSHA-256: \(hash)\n\(match)\nRead-only original verified. Use Share to save to Files."
+        } catch {
+            exportMessage = "Export failed: \(error.localizedDescription)"
         }
     }
 
