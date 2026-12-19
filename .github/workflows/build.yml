@@ -2,7 +2,7 @@ name: Build IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, experiment/glyph-lab]
     tags:
       - "v*"
   pull_request:
@@ -59,14 +59,14 @@ jobs:
 
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Samae.app" "$RUNNER_TEMP/ipa/Payload/"
-          IPA_PATH="$RUNNER_TEMP/Samae_${VERSION}.ipa"
+          IPA_PATH="$RUNNER_TEMP/Samae-LS-Test_${VERSION}.ipa"
           (cd "$RUNNER_TEMP/ipa" && zip -qr "$IPA_PATH" Payload)
           echo "ipa=$IPA_PATH" >> "$GITHUB_OUTPUT"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Samae-${{ steps.build.outputs.version }}
+          name: Samae-LS-Test-${{ steps.build.outputs.version }}
           path: ${{ steps.build.outputs.ipa }}
           if-no-files-found: error
           retention-days: 14
