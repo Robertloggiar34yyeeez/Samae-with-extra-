@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D9F0A1375BD981EF08C3A101 /* GlyphLabTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F0A1375BD981EF08C3A102 /* GlyphLabTool.swift */; };
 		01EC8D0AF2E6D9F26A567CE9 /* CardFaceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B3A6D9EA14ED0F34CF7089 /* CardFaceApp.swift */; };
 		020AE4E5CA2E0B781D0E6220 /* SamaeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61971BA946158FB06D33E83A /* SamaeWidgets.swift */; };
 		02186FAB0A475D6B7890B8A2 /* VideoCAML in Resources */ = {isa = PBXBuildFile; fileRef = 28C908BB4FE1FD1EA674AE1B /* VideoCAML */; };
@@ -137,6 +138,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D9F0A1375BD981EF08C3A102 /* GlyphLabTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlyphLabTool.swift; sourceTree = "<group>"; };
 		02090DC2FBA20D627DB144F4 /* SandboxTokenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SandboxTokenView.swift; sourceTree = "<group>"; };
 		0404C39E563FB695C458FA99 /* BadgeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BadgeStore.swift; sourceTree = "<group>"; };
 		06BCAEAE2F4A31389213DF1B /* ResolutionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResolutionStore.swift; sourceTree = "<group>"; };
@@ -421,6 +423,7 @@
 				184A26C6E7D8B5C529935CC6 /* LiquidGlassPreview.swift */,
 				A6BAE7AA1096FD704EEF9225 /* LiquidGlassTool.swift */,
 				79958A1FEF5C44BBBC9960EE /* LockScreenTool.swift */,
+				D9F0A1375BD981EF08C3A102 /* GlyphLabTool.swift */,
 				FEC8E57A33796357C286B3BD /* MobileGestaltTool.swift */,
 				886DC1D65772F84DFC72FAE1 /* NeoSpringView.swift */,
 				F93F8C1D88F7593F065502F2 /* OTATool.swift */,
@@ -645,6 +648,7 @@
 				C8B0BC1185183E1F78FBBA9C /* LiquidGlassTool.swift in Sources */,
 				DCAE054E75B29EA4A748A59D /* LockScreenDesign.swift in Sources */,
 				7E5E68EEAFCEC00CEFBBFD85 /* LockScreenTool.swift in Sources */,
+				D9F0A1375BD981EF08C3A101 /* GlyphLabTool.swift in Sources */,
 				94EC7125940114C2CC89CC4B /* MCMExploit.swift in Sources */,
 				3BFA25B3555160C61EDD177C /* MobileGestalt.swift in Sources */,
 				A1BDF595F67699A10AF497EC /* MobileGestaltStore.swift in Sources */,
