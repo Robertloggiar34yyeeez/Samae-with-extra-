@@ -21,6 +21,8 @@ struct GlyphLabTool: View {
     @State private var exportMessage = ""
     @State private var swapReport = "Not run."
     @State private var swappedIcon: UIImage?
+    @State private var fieldReport = "Not run."
+    @State private var fieldIcon: UIImage?
 
     var body: some View {
         Form {
@@ -51,6 +53,24 @@ struct GlyphLabTool: View {
                 if !exportMessage.isEmpty {
                     Text(exportMessage).font(.footnote.monospaced()).textSelection(.enabled)
                 }
+            }
+            Section("Replacement field test (app-local)") {
+                Button("Apply test replacement") { runFieldTest(restore: false) }
+                Button("Restore Stock") { runFieldTest(restore: true) }
+                Text(fieldReport).font(.footnote.monospaced()).textSelection(.enabled)
+                if let fieldIcon {
+                    HStack {
+                        Text("Active test glyph")
+                        Spacer()
+                        Image(uiImage: fieldIcon).renderingMode(.original).resizable()
+                            .scaledToFit().frame(width: 50, height: 96)
+                    }
+                }
+                ShareLink(item: fieldReport) {
+                    Label("Share field test report", systemImage: "square.and.arrow.up")
+                }
+                Text("Uses a persistent app-owned backup and active catalog. Restore Stock is for this test copy only. Native Control Center is unchanged.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Compiled catalog test") {
                 Button("Test catalog substitution") { testCatalogSubstitution() }
@@ -116,6 +136,108 @@ struct GlyphLabTool: View {
             } catch {
                 importMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func fieldDigest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func verifiedFieldRead(_ url: URL) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let limit = 16 * 1024 * 1024
+        let data = try handle.read(upToCount: limit + 1) ?? Data()
+        guard (8...limit).contains(data.count),
+              data.prefix(8) == Data("BOMStore".utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return data
+    }
+
+    private func runFieldTest(restore: Bool) {
+        fieldIcon = nil
+        var lines = [restore ? "Restore Stock — app-local" : "Apply replacement — app-local"]
+        let expected = "583d1615ccd5d7e7c01cbaa82ba2cd8bdedd4e42f8dd9180158fe14b1eab067a"
+        let stockURL = URL(fileURLWithPath: Self.bundlePath, isDirectory: true).appendingPathComponent("Assets.car")
+        do {
+            let fm = FileManager.default
+            let root = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                  appropriateFor: nil, create: true)
+                .appendingPathComponent("CalculatorCatalogFieldTest", isDirectory: true)
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            let backupURL = root.appendingPathComponent("VerifiedStock.car")
+            let activeURL = root.appendingPathComponent("Active.car")
+            let realStock = try verifiedFieldRead(stockURL)
+            guard fieldDigest(realStock) == expected else {
+                fieldReport = "ABORT: stock catalog does not match the verified device baseline. Nothing written."
+                return
+            }
+            // Never replace an existing stock backup.
+            if !fm.fileExists(atPath: backupURL.path) {
+                try realStock.write(to: backupURL, options: .withoutOverwriting)
+            }
+            let backup = try verifiedFieldRead(backupURL)
+            guard fieldDigest(backup) == expected, backup == realStock else {
+                fieldReport = "ABORT: existing backup does not match stock. Nothing activated."
+                return
+            }
+            lines.append("Backup SHA-256: " + fieldDigest(backup))
+            lines.append("Backup verified: YES")
+            let before = fm.fileExists(atPath: activeURL.path) ? try verifiedFieldRead(activeURL) : backup
+            let desired: Data
+            if restore {
+                desired = backup
+            } else {
+                guard let resource = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
+                desired = try verifiedFieldRead(resource.appendingPathComponent("CalculatorCompass.bundle/Assets.car"))
+                guard desired != backup else { throw CocoaError(.fileReadCorruptFile) }
+            }
+            // Validate candidate via UIKit in a unique, app-owned test bundle before activation.
+            let temp = fm.temporaryDirectory.appendingPathComponent("CalcField-" + UUID().uuidString, isDirectory: true)
+            try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+            let preflight = try makeTestBundle(root: temp, name: "Preflight", bytes: desired)
+            guard let preflightIcon = UIImage(named: "AppIcon", in: preflight, compatibleWith: nil),
+                  let pixels = preflightIcon.cgImage, pixels.width == 75, pixels.height == 144 else {
+                fieldReport = "ABORT: candidate AppIcon did not resolve at 75 × 144. Active copy unchanged."
+                return
+            }
+            if restore, UIImage(named: "SettingsIcon", in: preflight, compatibleWith: nil) == nil {
+                fieldReport = "ABORT: stock SettingsIcon did not resolve. Active copy unchanged."
+                return
+            }
+            do {
+                try desired.write(to: activeURL, options: .atomic)
+                let active = try verifiedFieldRead(activeURL)
+                guard active == desired else { throw CocoaError(.fileReadCorruptFile) }
+                let bundle = try makeTestBundle(root: temp, name: "Active", bytes: active)
+                guard let image = UIImage(named: "AppIcon", in: bundle, compatibleWith: nil) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                if restore, UIImage(named: "SettingsIcon", in: bundle, compatibleWith: nil) == nil {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                lines.append("Active SHA-256: " + fieldDigest(active))
+                lines.append("Active AppIcon: RESOLVED")
+                lines.append("Active SettingsIcon: " + (UIImage(named: "SettingsIcon", in: bundle, compatibleWith: nil) == nil ? "NOT INCLUDED" : "RESOLVED"))
+                lines.append("Exact stock restored: " + (active == backup ? "YES" : "NO"))
+                lines.append("On-device stock unchanged: " + (try verifiedFieldRead(stockURL) == backup ? "YES" : "NO"))
+                lines.append("Native Control Center unchanged.")
+                fieldIcon = image
+                fieldReport = lines.joined(separator: "\n")
+            } catch {
+                do {
+                    try before.write(to: activeURL, options: .atomic)
+                    let restored = try verifiedFieldRead(activeURL)
+                    lines.append("Activation failed. Previous test catalog restored: " + (restored == before ? "YES" : "NO"))
+                } catch {
+                    lines.append("Rollback verification failed: " + error.localizedDescription)
+                }
+                fieldReport = lines.joined(separator: "\n")
+            }
+        } catch {
+            lines.append("ABORT: " + error.localizedDescription)
+            fieldReport = lines.joined(separator: "\n")
         }
     }
 
