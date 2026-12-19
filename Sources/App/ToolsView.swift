@@ -57,6 +57,14 @@ struct ToolsView: View {
 
             Section(L("System")) {
                 NavigationLink {
+                    GlyphLabTool()
+                } label: {
+                    ToolRow(icon: "paintbrush.pointed", tint: .orange,
+                            title: "Glyph Lab",
+                            detail: "Inspect and render test glyph artwork")
+                }
+                .themedCard()
+                NavigationLink {
                     LockScreenTool(refreshSpringBoard: { model.respring() })
                 } label: {
                     ToolRow(icon: "circle.grid.3x3.fill", tint: .purple,
